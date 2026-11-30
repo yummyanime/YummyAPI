@@ -1,4 +1,4 @@
-__version__ = '0.0.9'
+__version__ = '1.1.2'
 
 from .api import YummyApi
 from .enums import *

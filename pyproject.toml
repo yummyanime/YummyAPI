@@ -18,7 +18,7 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://yummyani.me/"
+Homepage = "https://en.yummyani.me/"
 
 [tool.setuptools.dynamic]
 dependencies = {file = ["requirements.txt"]}

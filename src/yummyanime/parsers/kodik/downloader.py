@@ -49,7 +49,7 @@ class KodikVideoParser(AbstractParser):
         self.video_get_json_params["bad_user"] = "false"
         self.video_get_json_params.update(self.video_get_vars)
         self.json_url = self.get_good_src(self.POST_SRC, self.frame_url)
-        self.video_get_json_params['d'] = 'yummyani.me'
+        self.video_get_json_params['d'] = 'en.yummyani.me'
 
     async def load_params_from_html(self):
         html = await self.load_frame_from_url(self.frame_url)

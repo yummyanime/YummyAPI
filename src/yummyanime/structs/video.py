@@ -45,6 +45,6 @@ class IAnimeVideo(AbsDict):
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)'
             }) as session:
                 parser = get_parser(self.iframe_url, session,
-                                    f'https://yummyani.me/catalog/item/{anime.anime_url}')
+                                    f'https://en.yummyani.me/catalog/item/{anime.anime_url}')
                 self.__qualities: Qualities = await parser.parse()
         return self.__qualities
