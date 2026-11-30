@@ -3,10 +3,11 @@ from ..structs import AbsDict
 
 class ITrailerJson(AbsDict):
     def __init__(self, data: dict, **kwargs):
-        if data.get('iframe_url', '').startswith('//'):
-            data['iframe_url'] = 'https:' + data['iframe_url']
-        if kwargs.get('iframe_url', '').startswith('//'):
-            kwargs['iframe_url'] = 'https:' + kwargs['iframe_url']
+        data = {**data, **kwargs}
+        url = data.get('iframe_url') or ''
+        if url.startswith('//'):
+            data['iframe_url'] = 'https:' + url
+        super().__init__(data)
 
     trailer_id: int
     anime_id: int

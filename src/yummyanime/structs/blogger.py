@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Optional
+from typing import Optional, Union
 
 from ._base import AbsDict
 from .user import UserAvatars
@@ -43,7 +43,7 @@ class IBloggerVideoPreviews(AbsDict):
 class IBloggerVideoAnimeJson(AbsDict):
     has_spoiler: bool
     publish_date: int
-    time: Optional[int] = None
+    time: Optional[Union[int, float]] = None
     creator: IBloggerVideoCreator
     title: str
     descriptions: IBloggerVideoDescription

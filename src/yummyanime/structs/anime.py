@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, Union
 from ._base import AbsDict
 from ._enums import AnimeStatus, IAnimeType, WorldartType
 from .video import IAnimeVideo
@@ -187,7 +187,7 @@ class UserList(AbsDict):
 
 
 class IUserAnimeInfo(AbsDict):
-    rating: int
+    rating: Union[int, float]
     list: UserList
 
 
@@ -316,6 +316,8 @@ class IOneAnimeJson(IOneAnimeSmallJson):
 class AnimeRateResponse(AbsDict):
     rating: float
     votes: int
-class AnimeTypesCountsResponse:
+
+
+class AnimeTypesCountsResponse(AbsDict):
     type: IAnimeType
     count: int

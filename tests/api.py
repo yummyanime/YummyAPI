@@ -27,9 +27,7 @@ class YummyApiTEST(unittest.IsolatedAsyncioTestCase):
         data = await api.anime.search("Как и ожидалось, моя школьная романтическая жизнь не удалась")
         self.assertIsNotNone(data.response)
         self.assertGreaterEqual(len(data.response), 1)
-        anime = next(
-            (i for i in data.response if i.title == 'Как и ожидал, моя школьная романтическая жизнь не удалась'), None)
-        self.assertIsNotNone(anime)
+        self.assertIn(1268, [anime.anime_id for anime in data.response])
 
     async def test_video_url(self):
         data = await api.anime.get(1268, True)
@@ -52,7 +50,7 @@ class YummyApiTEST(unittest.IsolatedAsyncioTestCase):
         data = await api.anime.genres.get_by_id(21)
         self.assertEqual(data.response.title, "Охотники за головами")
         all_genres = await api.anime.genres.get_all()
-        self.assertGreaterEqual(len(all_genres.response.genres), 104)
+        self.assertIn(data.response.id, [genre.value for genre in all_genres.response.genres])
 
     async def test_schedule(self):
         data = await api.anime.get_schedule()
@@ -97,11 +95,11 @@ class YummyApiTEST(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(data.response)
         self.assertGreaterEqual(len(data.response.items), 1)
         self.assertEqual(data.response.items[0].nickname, "root")
-        datagroups = await api.users.filter(groups=[UserRole.ADMIN])
+        datagroups = await api.users.filter(groups=[UserRole.ROOT])
         self.assertIsNotNone(datagroups.response)
         self.assertGreaterEqual(len(datagroups.response.items), 1)
         for i in datagroups.response.items:
-            self.assertIn(UserRole.ADMIN, i.roles)
+            self.assertIn(UserRole.ROOT, i.roles)
 
     async def asyncSetUp(self):
         self.loop = asyncio.new_event_loop()

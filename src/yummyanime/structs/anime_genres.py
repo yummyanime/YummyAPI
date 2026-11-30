@@ -1,4 +1,5 @@
 from ._base import AbsDict
+from .anime import AnimeTypesCountsResponse, IOneAnimeJson
 
 
 class IGenreJson(AbsDict):
@@ -17,6 +18,7 @@ class IGenreJsonFull(IGenreJson):
     """The description of the genre"""
     description: str
     """A list of sub-genres"""
+    sub_genres: list[IGenreJson]
     subGenres: list[IGenreJson]
 
 class IGenreGlobal(IGenreJson):
@@ -31,3 +33,9 @@ class IGenreGroup(AbsDict):
 class AnimeGenresResponse(AbsDict):
     genres: list[IGenreGlobal]
     groups: list[IGenreGroup]
+
+
+class AnimeCatalogResponse(AbsDict):
+    genres: AnimeGenresResponse
+    data: list[IOneAnimeJson]
+    types: list[AnimeTypesCountsResponse]

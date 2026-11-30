@@ -1,20 +1,57 @@
 import asyncio
-from typing import Any, Callable, Optional, Union
+from collections.abc import Mapping
+from enum import Enum
+from typing import Any, Literal, Optional, get_args, get_origin
 
 import aiohttp
 import json5
 
 from .enums import Format
 from .exceptions import YummyAPIError, YummyError, YummyRateLimitError, YummyNotFoundError, YummyResponseParseFailed
-from .routes import Anime, Users, Reviews
+from .routes import (
+    Anime,
+    Apps,
+    Bloggers,
+    Claims,
+    Collections,
+    Comments,
+    Designs,
+    Dialogs,
+    Edits,
+    Images,
+    IpGroups,
+    Moderation,
+    Pages,
+    Posts,
+    Profile,
+    Reviews,
+    Rules,
+    System,
+    Users,
+    Video,
+)
 from .structs import YummyAnswer, Timing, AbsDict
+
+ResponseMode = Literal['api', 'json', 'bytes', 'head']
+
+
+def _encode_query(params):
+    def encode(value):
+        if isinstance(value, Enum):
+            value = value.value
+        return int(value) if isinstance(value, bool) else value
+
+    if not isinstance(params, Mapping):
+        return params
+    return {
+        key: [encode(item) for item in value] if isinstance(value, (list, tuple)) else encode(value)
+        for key, value in params.items()
+        if value is not None
+    }
 
 
 class YummyApi:
-    """
-    The YummyApi class is used to interact with the Yummy API.
-    It provides methods for making HTTP requests to the API's endpoints.
-    """
+    """Asynchronous client for the YummyAnime REST API."""
 
     def __init__(
             self,
@@ -23,147 +60,145 @@ class YummyApi:
             api_gateway='https://api.yani.tv',
             accept: str = 'image/avif,image/webp',
             custom_headers: dict = None,
-            user_token: Optional[str] = None
+            user_token: Optional[str] = None,
     ):
-        """
-        Initializes a new instance of the YummyApi class.
-
-        :param x_application_token: Public application Access token. Get from [here](https://yummyani.me/dev/applications).
-        :param format: The format of the response (default is JSON).
-        :param api_gateway: The base URL of the API (default is 'https://api.yani.tv').
-        :param accept: The accepted response image types (default is 'image/avif,image/webp').
-        :param custom_headers: Any custom headers to include in the request (default is None).
-        :param user_token: The user's token (default is None).
-        """
+        """Use the application token and an optional user token to call the API gateway."""
         self._format = format
         self._x_application = x_application_token
         self.api_gateway = api_gateway
         self._accept = accept
         self._custom_headers = custom_headers or {}
-        self.anime = Anime(self)
-        self.reviews = Reviews(self)
-        self.users = Users(self)
         self.token = user_token
+        self.anime = Anime(self)
+        self.apps = Apps(self)
+        self.bloggers = Bloggers(self)
+        self.claims = Claims(self)
+        self.collections = Collections(self)
+        self.comments = Comments(self)
+        self.designs = Designs(self)
+        self.dialogs = Dialogs(self)
+        self.edits = Edits(self)
+        self.images = Images(self)
+        self.ip_groups = IpGroups(self)
+        self.moderation = Moderation(self)
+        self.pages = Pages(self)
+        self.posts = Posts(self)
+        self.profile = Profile(self)
+        self.reviews = Reviews(self)
+        self.rules = Rules(self)
+        self.system = System(self)
+        self.users = Users(self)
+        self.video = Video(self)
 
-    async def method(self, path: str, method: str, data: Optional[dict] = None, retry_count: int = 3,
-                     type: Any = None) -> Any:
+    async def method(
+            self, path: str, method: str, data: Optional[dict] = None, retry_count: int = 3,
+            type: Any = None, *, params=None, headers: Optional[Mapping[str, str]] = None,
+            raw_body: Optional[bytes] = None, response_mode: ResponseMode = 'api',
+            allow_redirects: bool = True,
+    ) -> YummyAnswer:
+        """Send a request. For GET and HEAD, ``data`` is a shortcut for ``params``.
+
+        Other methods send ``data`` as JSON. Use ``raw_body`` for binary uploads.
+        The default response mode parses the API envelope. Other modes read
+        unwrapped JSON, bytes, or a HEAD response conveyed by another HTTP method.
         """
-        Makes an HTTP request to the specified path.
-
-        :param retry_count: retry count in case of 429 error
-        :param path: The path of the endpoint.
-        :param method: The HTTP method to use.
-        :param data: The data to send with the request (default is None).
-        :return: The response from the server.
-        """
-
-        def retry(retry_count_new: int):
-            return self.method(path, method, data, retry_count=retry_count_new, type=type)
-
         method = method.upper()
+        if method not in ('GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'TRACE', 'CONNECT'):
+            raise ValueError(f'Invalid method: {method}')
+        if method in ('GET', 'HEAD') and data is not None:
+            if params is not None:
+                raise ValueError('Supply either data or params for GET and HEAD')
+            params, data = data, None
+        if data is not None and raw_body is not None:
+            raise ValueError('Supply either JSON data or a raw body')
+
+        url = f'{self.api_gateway.rstrip("/")}{path}'
+        query = _encode_query(params)
         async with aiohttp.ClientSession(headers=self._headers) as session:
-            if method == 'HEAD':
-                async with session.head(f'{self.api_gateway}{path}', params=data) as resp:
-                    return await self._parse_response(resp, retry, retry_count)
-            if method == 'GET':
-                async with session.get(f'{self.api_gateway}{path}', params=data) as resp:
-                    return await self._parse_response(resp, retry, retry_count, type)
-            elif method == 'PUT':
-                async with session.put(f'{self.api_gateway}{path}', json=data) as resp:
-                    return await self._parse_response(resp, retry, retry_count, type)
-            elif method == 'POST':
-                async with session.post(f'{self.api_gateway}{path}', json=data) as resp:
-                    return await self._parse_response(resp, retry, retry_count, type)
-            elif method == 'DELETE':
-                async with session.delete(f'{self.api_gateway}{path}', json=data) as resp:
-                    return await self._parse_response(resp, retry, retry_count, type)
-            elif method == 'PATCH':
-                async with session.patch(f'{self.api_gateway}{path}', json=data) as resp:
-                    return await self._parse_response(resp, retry, retry_count, type)
-            else:
-                raise ValueError(f'Invalid method: {method}')
+            while True:
+                async with session.request(
+                        method, url, params=query, headers=headers, json=data, data=raw_body,
+                        allow_redirects=allow_redirects,
+                ) as resp:
+                    if resp.status != 429:
+                        return await self._parse_response(resp, type, response_mode)
+                if retry_count <= 0:
+                    raise YummyRateLimitError('Rate limit exceeded')
+                retry_count -= 1
+                await asyncio.sleep(5)
 
     @property
     def _headers(self):
-        """
-        Returns the headers to be used in the HTTP request.
-
-        :return: A dictionary containing the headers.
-        """
         return {
             'X-Application': self._x_application,
             'Content-Type': 'application/json',
             'Accept': self._accept,
             'Vary': self._format.value,
-            **(self._custom_headers or {}),
-            **({'Authorization': f'Bearer {self.token}'} if self.token else {})
+            **self._custom_headers,
+            **({'Authorization': f'Bearer {self.token}'} if self.token else {}),
         }
 
-    async def _parse_response(self, resp: aiohttp.ClientResponse, retry: Callable[[int], Any] = None,
-                              _retry_count=3, type: Any = None) -> YummyAnswer:
-        """
-        Parses the response from the server.
+    async def _parse_response(self, resp: aiohttp.ClientResponse, response_type: Any,
+                              mode: ResponseMode) -> YummyAnswer:
+        def answer(data):
+            timings = self._parse_server_timing(resp.headers.get('Server-Timing', ''))
+            return YummyAnswer(data, timings, status=resp.status, headers=resp.headers)
 
-        :param resp: The response from the server.
-        :return: The parsed response.
-        """
-        if resp.status == 429:  # Rate limit API handler - retry 3 times
-            _retry_count -= 1
-            if _retry_count >= 0:
-                await asyncio.sleep(5)
-                return await retry(_retry_count - 1)
-            raise YummyRateLimitError("Rate limit exceeded")
-        if resp.method == 'HEAD':
-            return YummyAnswer(resp.status == 200, self._parse_server_timing(resp.headers.get('Server-Timing', '')))
-        elif resp.status == 404:
-            raise YummyNotFoundError("Not found")
+        if mode == 'bytes':
+            return answer(await resp.read())
+        if resp.method == 'HEAD' or mode == 'head':
+            return answer(resp.status == 200)
+        if resp.status == 404:
+            raise YummyNotFoundError('Not found')
+        if resp.status == 204:
+            return answer(None)
+
         try:
-            if self._format == Format.XML:
-                raise YummyError("Xml response is not yet supported!")
-            elif self._format == Format.JSON5:
+            if mode == 'json':
+                ans = await resp.json()
+                return answer(self._parse_type(ans, response_type) if response_type else ans)
+            if self._format == Format.XML and resp.ok:
+                raise YummyError('Xml response is not yet supported!')
+            if self._format == Format.JSON5:
                 ans = json5.loads(await resp.text())
             else:
                 ans = await resp.json()
+            if not isinstance(ans, dict):
+                raise ValueError('Expected a JSON object in the API response')
         except Exception as e:
-            raise YummyResponseParseFailed(e)
+            raise YummyResponseParseFailed(e) from e
 
         if 'error' in ans:
-            error = ans
             raise YummyAPIError(
-                error.get('error', ''), error.get('error_code', 0), error.get('error_title', 'Error'),
-                error.get('error_name', 'Undefined Error'), error.get('suberror_code', None)
+                ans.get('error', ''), ans.get('error_code', 0), ans.get('error_title', 'Error'),
+                ans.get('error_name', 'Undefined Error'), ans.get('suberror_code'),
             )
 
-        timings = self._parse_server_timing(resp.headers.get('Server-Timing', ''))
-        response = self._parse_type(ans.get('response'), type)
-        return YummyAnswer(response, timings)
+        return answer(self._parse_type(ans.get('response'), response_type))
 
     @staticmethod
     def _parse_server_timing(server_timing_header: str) -> list[Timing]:
-        """
-        Parses the Server-Timing header.
-
-        :param server_timing_header: The Server-Timing header.
-        :return: A dictionary containing the parsed Server-Timing header.
-        """
         answers = []
         for component in server_timing_header.split(','):
-            # Split the component into its name and duration
-            data = component.split(';')
-            name = data[0]
-            duration = next((i.replace('dur=', '') for i in data if i.startswith('dur=')), "0")
-            description = next((i.replace('desc="', '').replace('"', '') for i in data if i.startswith('desc=')), "")
+            if not component.strip():
+                continue
+            name, *attributes = [part.strip() for part in component.split(';')]
+            duration = next((i.removeprefix('dur=') for i in attributes if i.startswith('dur=')), '0')
+            description = next((i.removeprefix('desc=').strip('"') for i in attributes if i.startswith('desc=')), '')
             answers.append(Timing(name, float(duration), description))
-
         return answers
 
     @staticmethod
-    def _parse_type(ans: Union[dict, list], type: Any):
-        if not type:
-            if isinstance(ans, list):
-                return [YummyApi._parse_type(i, None) for i in ans]
-            return AbsDict(ans)
+    def _parse_type(ans: Any, response_type: Any):
+        if ans is None:
+            return None
         if isinstance(ans, list):
-            if not type.__args__: raise ValueError(f"Type {type} is not a list")
-            return [YummyApi._parse_type(i, type.__args__[0]) for i in ans]
-        return type(ans)
+            element_type = None
+            if response_type not in (None, list):
+                if get_origin(response_type) is not list:
+                    raise ValueError(f'Type {response_type} is not a list')
+                (element_type,) = get_args(response_type) or (None,)
+            return [YummyApi._parse_type(item, element_type) for item in ans]
+        if response_type is not None:
+            return response_type(ans)
+        return AbsDict(ans) if isinstance(ans, dict) else ans

@@ -31,23 +31,18 @@ class AbsDict:
         if element is None: return None
         if name in annotations:
             val = annotations[name]
-            # check if is instance of Optional[T]
-            if hasattr(val, '__origin__') and val.__origin__ is typing.Union:
-                val = typing.get_args(val)[0]
+            if typing.get_origin(val) is typing.Union:
+                options = typing.get_args(val)
+                val = next((option for option in options if option is type(element)), options[0])
             if isinstance(element, list) and val is not list and val.__args__:
                 annotations_new = {'z': val.__args__[0]}
                 name = 'z'
                 return [self._format(annotations_new, name, i) for i in element]
             return val(element)
-        else:
-            if self.__class__ is not AbsDict:
-                warnings.warn(f"Unknown type for {name} in {self.__class__.__name__}")
-        if isinstance(element, (str, int, float)):
-            return element
-        elif isinstance(element, dict):
+        if self.__class__ is not AbsDict:
             warnings.warn(f"Unknown type for {name} in {self.__class__.__name__}")
+        if isinstance(element, dict):
             return AbsDict(element)
-        warnings.warn(f"Unknown type for {name} in {self.__class__.__name__}")
         return element
 
     @staticmethod
@@ -99,7 +94,10 @@ T = typing.TypeVar("T")
 
 
 class YummyAnswer(typing.Generic[T]):
-    def __init__(self, data: T, timings: list[Timing] = None):
+    def __init__(self, data: T, timings: list[Timing] = None, *,
+                 status: typing.Optional[int] = None, headers: typing.Optional[typing.Mapping[str, str]] = None):
         self.response = data
         self.timings = timings or []
+        self.status = status
+        self.headers = headers if headers is not None else {}
 
